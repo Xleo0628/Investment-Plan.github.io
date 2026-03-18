@@ -294,7 +294,7 @@
                     errorEl.classList.remove('hidden');
                 }
             } catch (err) {
-                errorEl.textContent = '网络错误，请稍后再试';
+                errorEl.textContent = '网络错误，请检查后端服务是否正常';
                 errorEl.classList.remove('hidden');
             }
         }
@@ -600,3 +600,225 @@
                     finalPool = [...coreCandidates];
                     finalPool.forEach((r, i) => {
                         r.inFinalPool = true;
+                        r.finalRank = i + 1;
+                        r.reason = '核心合格-得分前2';
+                    });
+                    const observeCandidates = keepQualified.filter(r => !r.isCore && !finalPool.includes(r)).sort((a, b) => b.totalScore - a.totalScore);
+                    let need = 2 - finalPool.length;
+                    for (let i = 0; i < need && i < observeCandidates.length; i++) {
+                        const r = observeCandidates[i];
+                        r.inFinalPool = true;
+                        r.finalRank = finalPool.length + 1;
+                        r.reason = '观察标的-补位';
+                        finalPool.push(r);
+                    }
+                }
+
+                let remainingToAllocate = totalInvest;
+                const poolSorted = finalPool.sort((a, b) => a.finalRank - b.finalRank);
+                const totalScorePool = poolSorted.reduce((sum, r) => sum + r.totalScore, 0);
+
+                poolSorted.forEach(r => {
+                    if (totalScorePool > 0) {
+                        r.拟Buy = totalInvest * (r.totalScore / totalScorePool);
+                    }
+                });
+
+                results.forEach(r => {
+                    if (r.remainingMonths > 0) {
+                        if (r.totalFund === 12) {
+                            r.maxBuy = Math.max(r.remainingPosition / r.remainingMonths * 2, r.remainingPosition / 12);
+                        } else {
+                            r.maxBuy = Math.max(r.remainingPosition / r.remainingMonths * 2, r.remainingPosition / 6);
+                        }
+                    } else {
+                        r.maxBuy = r.remainingPosition;
+                    }
+                });
+
+                let allocated = 0;
+                poolSorted.forEach(r => {
+                    if (r.拟Buy > 10000) {
+                        r.actualBuy = Math.min(r.拟Buy, r.maxBuy, r.remainingPosition);
+                    } else {
+                        r.actualBuy = Math.min(r.拟Buy, r.remainingPosition);
+                    }
+                    r.actualBuy = Math.max(0, r.actualBuy);
+                    r.excess = r.拟Buy - r.actualBuy;
+                    allocated += r.actualBuy;
+                });
+
+                let excessTotal = poolSorted.reduce((sum, r) => sum + r.excess, 0);
+                let remainingAfterFirst = totalInvest - allocated;
+                while (remainingAfterFirst > 1 && excessTotal > 1) {
+                    let hasSpace = poolSorted.filter(r => r.actualBuy < Math.min(r.maxBuy, r.remainingPosition));
+                    if (hasSpace.length === 0) break;
+                    let spaceTotal = hasSpace.reduce((sum, r) => sum + (Math.min(r.maxBuy, r.remainingPosition) - r.actualBuy), 0);
+                    let toAllocate = Math.min(remainingAfterFirst, spaceTotal);
+                    hasSpace.forEach(r => {
+                        let space = Math.min(r.maxBuy, r.remainingPosition) - r.actualBuy;
+                        let add = toAllocate * (space / spaceTotal);
+                        r.actualBuy += add;
+                        r.excess -= add;
+                    });
+                    allocated = poolSorted.reduce((sum, r) => sum + r.actualBuy, 0);
+                    remainingAfterFirst = totalInvest - allocated;
+                    excessTotal = poolSorted.reduce((sum, r) => sum + Math.max(0, r.excess), 0);
+                }
+
+                poolSorted.forEach(r => {
+                    r.actualBuy = Math.floor(r.actualBuy);
+                });
+
+                const totalBuy = poolSorted.reduce((sum, r) => sum + r.actualBuy, 0);
+                const remain = Math.min(totalInvest - totalBuy, maxRemain);
+
+                calcResult = {
+                    totalInvest,
+                    totalBuy,
+                    remain,
+                    executedMonths,
+                    results,
+                    finalPool: poolSorted
+                };
+
+                renderResult();
+                switchTab('result');
+            });
+        }
+
+        function renderResult() {
+            if (!calcResult) return;
+            const { totalInvest, totalBuy, remain, executedMonths, results, finalPool } = calcResult;
+
+            document.getElementById('result-total-invest').textContent = totalInvest.toFixed(2);
+            document.getElementById('result-total-buy').textContent = totalBuy.toFixed(2);
+            document.getElementById('result-remain').textContent = remain.toFixed(2);
+            document.getElementById('result-executed-months').textContent = executedMonths;
+
+            const finalBuyBody = document.getElementById('result-final-buy-body');
+            finalBuyBody.innerHTML = finalPool.map(r => `
+                <tr class="result-highlight">
+                    <td class="border border-gray-300 px-2 py-1 font-bold">${r.finalRank}</td>
+                    <td class="border border-gray-300 px-2 py-1 font-bold">${r.name}</td>
+                    <td class="border border-gray-300 px-2 py-1">${r.code}</td>
+                    <td class="border border-gray-300 px-2 py-1 font-bold text-green-600">${r.actualBuy.toFixed(2)}</td>
+                    <td class="border border-gray-300 px-2 py-1">${r.reason}</td>
+                </tr>
+            `).join('') || '<tr><td colspan="5" class="border border-gray-300 px-2 py-1 text-center text-gray-500">无最终买入标的</td></tr>';
+
+            const detailBody = document.getElementById('result-detail-body');
+            detailBody.innerHTML = results.map(r => `
+                <tr class="${!r.hardPass ? 'exclude-highlight' : ''}">
+                    <td class="border border-gray-300 px-1 py-1">${r.name}</td>
+                    <td class="border border-gray-300 px-1 py-1">${r.hardPass ? '通过' : '剔除'}</td>
+                    <td class="border border-gray-300 px-1 py-1">${r.divScore.toFixed(1)}</td>
+                    <td class="border border-gray-300 px-1 py-1">${r.peScore.toFixed(1)}</td>
+                    <td class="border border-gray-300 px-1 py-1">${r.pbScore.toFixed(1)}</td>
+                    <td class="border border-gray-300 px-1 py-1">${r.posScore.toFixed(1)}</td>
+                    <td class="border border-gray-300 px-1 py-1 font-bold">${r.totalScore.toFixed(1)}</td>
+                    <td class="border border-gray-300 px-1 py-1">${r.isCore ? '核心' : (r.qualifyPass ? '观察' : '剔除')}</td>
+                    <td class="border border-gray-300 px-1 py-1">${r.拟Buy ? r.拟Buy.toFixed(2) : '-'}</td>
+                    <td class="border border-gray-300 px-1 py-1 ${r.actualBuy > 0 ? 'text-green-600 font-bold' : ''}">${r.actualBuy > 0 ? r.actualBuy.toFixed(2) : '-'}</td>
+                </tr>
+            `).join('');
+        }
+
+        // ========== 历史记录相关 ==========
+        async function loadHistory() {
+            try {
+                const data = await request('/history');
+                history = data.data || [];
+            } catch (err) {
+                alert('加载历史记录失败：' + err.message);
+                history = [];
+            }
+        }
+
+        async function saveToHistory() {
+            if (!calcResult) {
+                alert('请先计算执行方案！');
+                return;
+            }
+            const { totalBuy, remain, executedMonths, finalPool, results } = calcResult;
+            const date = new Date().toISOString().split('T')[0];
+            const months = executedMonths + 1;
+
+            const records = finalPool.length > 0 ? finalPool.map(r => {
+                const target = targets.find(t => t.name === r.name);
+                const invested = r.input.invested + r.actualBuy;
+                return {
+                    date,
+                    period: `第${months}期`,
+                    name: r.name,
+                    code: r.code,
+                    buy: r.actualBuy,
+                    invested,
+                    remain
+                };
+            }) : [{
+                date,
+                period: `第${months}期`,
+                name: '无',
+                code: '-',
+                buy: 0,
+                invested: 0,
+                remain
+            }];
+
+            try {
+                await request('/history', {
+                    method: 'POST',
+                    body: JSON.stringify(records)
+                });
+                await loadHistory();
+                renderHistory();
+                alert('已保存到历史记录！');
+            } catch (err) {
+                alert('保存历史记录失败：' + err.message);
+            }
+        }
+
+        function renderHistory() {
+            const tbody = document.getElementById('history-body');
+            const sorted = [...history].sort((a, b) => new Date(b.date) - new Date(a.date));
+            tbody.innerHTML = sorted.map(h => `
+                <tr>
+                    <td class="border border-gray-300 px-2 py-1">${h.date}</td>
+                    <td class="border border-gray-300 px-2 py-1">${h.period}</td>
+                    <td class="border border-gray-300 px-2 py-1">${h.name}</td>
+                    <td class="border border-gray-300 px-2 py-1">${h.code}</td>
+                    <td class="border border-gray-300 px-2 py-1">${h.buy.toFixed(2)}</td>
+                    <td class="border border-gray-300 px-2 py-1">${h.invested.toFixed(2)}</td>
+                    <td class="border border-gray-300 px-2 py-1">${h.remain.toFixed(2)}</td>
+                    <td class="border border-gray-300 px-2 py-1"><button onclick="deleteHistoryItem('${h._id}')" class="text-red-500 hover:text-red-700 text-sm">删除</button></td>
+                </tr>
+            `).join('') || '<tr><td colspan="8" class="border border-gray-300 px-2 py-1 text-center text-gray-500">暂无历史记录</td></tr>';
+        }
+
+        async function deleteHistoryItem(id) {
+            if (confirm('确定删除这条记录吗？')) {
+                try {
+                    await request(`/history/${id}`, { method: 'DELETE' });
+                    await loadHistory();
+                    renderHistory();
+                } catch (err) {
+                    alert('删除记录失败：' + err.message);
+                }
+            }
+        }
+
+        async function clearHistory() {
+            if (confirm('确定清空所有历史记录吗？此操作不可恢复！')) {
+                try {
+                    await request('/history', { method: 'DELETE' });
+                    await loadHistory();
+                    renderHistory();
+                } catch (err) {
+                    alert('清空记录失败：' + err.message);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
