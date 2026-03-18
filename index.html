@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高股息36个月定投策略·Web版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .tab-active { background-color: #10b981; color: white; }
+        .input-highlight { background-color: #fef3c7; }
+        .result-highlight { background-color: #d1fae5; }
+        .exclude-highlight { background-color: #fee2e2; }
+        .login-container { max-width: 400px; margin: 100px auto; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- 登录界面 -->
+    <div id="login-page" class="login-container bg-white rounded-lg shadow p-6">
+        <h1 class="text-2xl font-bold text-center text-gray-800 mb-6">高股息定投策略·登录</h1>
+        <div class="mb-4">
+            <label class="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+            <input type="text" id="login-username" value="admin" class="w-full border border-gray-300 rounded px-3 py-2">
+        </div>
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+            <input type="password" id="login-password" value="admin123" class="w-full border border-gray-300 rounded px-3 py-2">
+        </div>
+        <button onclick="login()" class="w-full bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">登录</button>
+        <div id="login-error" class="mt-4 text-center text-red-500 hidden"></div>
+    </div>
+
+    <!-- 主界面（默认隐藏） -->
+    <div id="main-app" class="max-w-7xl mx-auto px-4 py-6 hidden">
+        <!-- 顶部导航 -->
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold text-center text-gray-800">高股息36个月定投策略·实盘工具</h1>
+            <button onclick="logout()" class="bg-red-500 text-white px-3 py-1 rounded text-sm">退出登录</button>
+        </div>
+
+        <!-- 标签页导航 -->
+        <div class="flex flex-wrap gap-2 mb-6 border-b border-gray-200 pb-2">
+            <button id="tab-basic" class="tab-btn px-4 py-2 rounded-t-lg font-medium tab-active" onclick="switchTab('basic')">基础参数</button>
+            <button id="tab-input" class="tab-btn px-4 py-2 rounded-t-lg font-medium text-gray-600 hover:bg-gray-100" onclick="switchTab('input')">当月录入</button>
+            <button id="tab-result" class="tab-btn px-4 py-2 rounded-t-lg font-medium text-gray-600 hover:bg-gray-100" onclick="switchTab('result')">计算结果</button>
+            <button id="tab-history" class="tab-btn px-4 py-2 rounded-t-lg font-medium text-gray-600 hover:bg-gray-100" onclick="switchTab('history')">历史记录</button>
+        </div>
+
+        <!-- 基础参数模块 -->
+        <div id="panel-basic" class="tab-panel">
+            <div class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-xl font-semibold mb-4 text-gray-800">全局固定参数</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">每月基础定投金额（元）</label>
+                        <input type="number" id="basic-monthly" value="50000" class="w-full border border-gray-300 rounded px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">总定投周期（月）</label>
+                        <input type="number" id="basic-period" value="36" class="w-full border border-gray-300 rounded px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">累计剩余金额上限（元）</label>
+                        <input type="number" id="basic-max-remain" value="50000" class="w-full border border-gray-300 rounded px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">核心合格标的得分门槛</label>
+                        <input type="number" id="basic-core-threshold" value="90" class="w-full border border-gray-300 rounded px-3 py-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">合格标的最低得分门槛</label>
+                        <input type="number" id="basic-qualify-threshold" value="80" class="w-full border border-gray-300 rounded px-3 py-2">
+                    </div>
+                </div>
+
+                <h2 class="text-xl font-semibold mb-4 text-gray-800">标的固定目标</h2>
+                <div class="overflow-x-auto mb-6">
+                    <table class="w-full border-collapse border border-gray-300 text-sm">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="border border-gray-300 px-2 py-1">标的分类</th>
+                                <th class="border border-gray-300 px-2 py-1">标的名称</th>
+                                <th class="border border-gray-300 px-2 py-1">证券代码</th>
+                                <th class="border border-gray-300 px-2 py-1">总资金（万元）</th>
+                                <th class="border border-gray-300 px-2 py-1">目标股息率（%）</th>
+                            </tr>
+                        </thead>
+                        <tbody id="basic-targets-body"></tbody>
+                    </table>
+                </div>
+
+                <div class="flex gap-4">
+                    <button onclick="saveBasicParams()" class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">保存基础参数</button>
+                    <button onclick="resetBasicParams()" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">重置为默认</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 当月录入模块 -->
+        <div id="panel-input" class="tab-panel hidden">
+            <div class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-xl font-semibold mb-4 text-gray-800">当月数据录入（仅需填写标黄列）</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">上月累计剩余金额（元）</label>
+                        <input type="number" id="input-last-remain" value="0" class="w-full border border-gray-300 rounded px-3 py-2 input-highlight">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">已执行月数（全局统一，无需重复填）</label>
+                        <input type="number" id="input-executed-months" value="0" class="w-full border border-gray-300 rounded px-3 py-2 input-highlight">
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse border border-gray-300 text-sm">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="border border-gray-300 px-2 py-1">标的分类</th>
+                                <th class="border border-gray-300 px-2 py-1">标的名称</th>
+                                <th class="border border-gray-300 px-2 py-1">证券代码</th>
+                                <th class="border border-gray-300 px-2 py-1 bg-yellow-100">最新TTM股息率（%，填数值）</th>
+                                <th class="border border-gray-300 px-2 py-1 bg-yellow-100">PE近五年百分位（%，填数值）</th>
+                                <th class="border border-gray-300 px-2 py-1 bg-yellow-100">PB近五年百分位（%，填数值）</th>
+                                <th class="border border-gray-300 px-2 py-1 bg-yellow-100">当前已投金额（元）</th>
+                            </tr>
+                        </thead>
+                        <tbody id="input-body"></tbody>
+                    </table>
+                </div>
+                <div class="mt-6 flex gap-4">
+                    <button onclick="saveInputData()" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">保存录入数据</button>
+                    <button onclick="calculateResult()" class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">一键计算执行方案</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 计算结果模块 -->
+        <div id="panel-result" class="tab-panel hidden">
+            <div class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-xl font-semibold mb-4 text-gray-800 result-highlight p-3 rounded">当月最终执行方案汇总</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    <div class="border border-gray-200 rounded p-3">
+                        <div class="text-sm text-gray-600">当月可定投总额（元）</div>
+                        <div id="result-total-invest" class="text-xl font-bold text-gray-800">-</div>
+                    </div>
+                    <div class="border border-gray-200 rounded p-3">
+                        <div class="text-sm text-gray-600">当月实际买入总额（元）</div>
+                        <div id="result-total-buy" class="text-xl font-bold text-green-600">-</div>
+                    </div>
+                    <div class="border border-gray-200 rounded p-3">
+                        <div class="text-sm text-gray-600">当月累计剩余金额（元）</div>
+                        <div id="result-remain" class="text-xl font-bold text-yellow-600">-</div>
+                    </div>
+                    <div class="border border-gray-200 rounded p-3">
+                        <div class="text-sm text-gray-600">已执行定投月数</div>
+                        <div id="result-executed-months" class="text-xl font-bold text-gray-800">-</div>
+                    </div>
+                </div>
+
+                <h3 class="text-lg font-semibold mb-2 text-gray-800">最终买入标的</h3>
+                <div class="overflow-x-auto mb-6">
+                    <table class="w-full border-collapse border border-gray-300 text-sm">
+                        <thead class="bg-green-100">
+                            <tr>
+                                <th class="border border-gray-300 px-2 py-1">排序</th>
+                                <th class="border border-gray-300 px-2 py-1">标的名称</th>
+                                <th class="border border-gray-300 px-2 py-1">证券代码</th>
+                                <th class="border border-gray-300 px-2 py-1">实际买入金额（元）</th>
+                                <th class="border border-gray-300 px-2 py-1">纳入原因</th>
+                            </tr>
+                        </thead>
+                        <tbody id="result-final-buy-body"></tbody>
+                    </table>
+                </div>
+
+                <h3 class="text-lg font-semibold mb-2 text-gray-800">全标的计算详情</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse border border-gray-300 text-xs">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="border border-gray-300 px-1 py-1">标的名称</th>
+                                <th class="border border-gray-300 px-1 py-1">硬门槛</th>
+                                <th class="border border-gray-300 px-1 py-1">股息得分</th>
+                                <th class="border border-gray-300 px-1 py-1">PE得分</th>
+                                <th class="border border-gray-300 px-1 py-1">PB得分</th>
+                                <th class="border border-gray-300 px-1 py-1">仓位得分</th>
+                                <th class="border border-gray-300 px-1 py-1">综合得分</th>
+                                <th class="border border-gray-300 px-1 py-1">分层</th>
+                                <th class="border border-gray-300 px-1 py-1">拟买入</th>
+                                <th class="border border-gray-300 px-1 py-1">实际买入</th>
+                            </tr>
+                        </thead>
+                        <tbody id="result-detail-body"></tbody>
+                    </table>
+                </div>
+
+                <div class="mt-6">
+                    <button onclick="saveToHistory()" class="bg-purple-500 text-white px-4 py-2 rounded hover:bg-purple-600">保存本次操作到历史记录</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 历史记录模块 -->
+        <div id="panel-history" class="tab-panel hidden">
+            <div class="bg-white rounded-lg shadow p-6">
+                <h2 class="text-xl font-semibold mb-4 text-gray-800">历史执行记录</h2>
+                <div class="mb-4">
+                    <button onclick="clearHistory()" class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 text-sm">清空所有历史记录</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse border border-gray-300 text-sm">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="border border-gray-300 px-2 py-1">执行日期</th>
+                                <th class="border border-gray-300 px-2 py-1">定投期数</th>
+                                <th class="border border-gray-300 px-2 py-1">标的名称</th>
+                                <th class="border border-gray-300 px-2 py-1">证券代码</th>
+                                <th class="border border-gray-300 px-2 py-1">当月买入（元）</th>
+                                <th class="border border-gray-300 px-2 py-1">累计已投（元）</th>
+                                <th class="border border-gray-300 px-2 py-1">当月末剩余（元）</th>
+                                <th class="border border-gray-300 px-2 py-1">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 关键修改：替换为你的Render后端公网地址（不含/init-admin）
+        const API_BASE_URL = 'https://investment-plan-okq2.onrender.com'; // 例如：https://dividend-strategy-api.onrender.com
+        let token = localStorage.getItem('dividend_token') || '';
+        let userId = localStorage.getItem('dividend_userId') || '';
+
+        // 默认参数
+        const defaultTargets = [
+            { category: '银行类', name: '工商银行', code: '601398', totalFund: 24, targetDiv: 5.00 },
+            { category: '银行类', name: '兴业银行', code: '601166', totalFund: 24, targetDiv: 5.00 },
+            { category: '公用/交运类', name: '长江电力', code: '600900', totalFund: 24, targetDiv: 4.00 },
+            { category: '公用/交运类', name: '大秦铁路', code: '601006', totalFund: 12, targetDiv: 5.00 },
+            { category: '能源周期类', name: '中国神华', code: '601088', totalFund: 24, targetDiv: 5.50 },
+            { category: '能源周期类', name: '中国石化', code: '600028', totalFund: 12, targetDiv: 5.00 },
+            { category: '红利ETF类', name: '红利低波ETF易方达', code: '563020', totalFund: 30, targetDiv: 4.50 },
+            { category: '红利ETF类', name: '红利ETF易方达', code: '515180', totalFund: 30, targetDiv: 5.00 }
+        ];
+
+        const categoryWeights = {
+            '银行类': { div: 0.4, pe: 0.15, pb: 0.25, pos: 0.2 },
+            '公用/交运类': { div: 0.45, pe: 0.2, pb: 0.15, pos: 0.2 },
+            '能源周期类': { div: 0.35, pe: 0.25, pb: 0.2, pos: 0.2 },
+            '红利ETF类': { div: 0.35, pe: 0.2, pb: 0.15, pos: 0.3 }
+        };
+
+        const categoryThresholds = {
+            '银行类': { divTolerance: 0.8, peMax: 70, pbMax: 60 },
+            '公用/交运类': { divTolerance: 0.8, peMax: 75, pbMax: 70 },
+            '能源周期类': { divTolerance: 0.75, peMax: 65, pbMax: 65 },
+            '红利ETF类': { divTolerance: 0.8, peMax: 80, pbMax: 80 }
+        };
+
+        let basicParams = {};
+        let targets = [];
+        let inputData = [];
+        let lastRemain = 0;
+        let executedMonths = 0;
+        let calcResult = null;
+        let history = [];
+
+        // ========== 登录相关 ==========
+        async function login() {
+            const username = document.getElementById('login-username').value;
+            const password = document.getElementById('login-password').value;
+            const errorEl = document.getElementById('login-error');
+            
+            try {
+                const res = await fetch(`${API_BASE_URL}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+                
+                if (data.success) {
+                    token = data.token;
+                    userId = data.userId;
+                    localStorage.setItem('dividend_token', token);
+                    localStorage.setItem('dividend_userId', userId);
+                    
+                    document.getElementById('login-page').classList.add('hidden');
+                    document.getElementById('main-app').classList.remove('hidden');
+                    await init();
+                } else {
+                    errorEl.textContent = data.message;
+                    errorEl.classList.remove('hidden');
+                }
+            } catch (err) {
+                errorEl.textContent = '网络错误，请稍后再试';
+                errorEl.classList.remove('hidden');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('dividend_token');
+            localStorage.removeItem('dividend_userId');
+            token = '';
+            userId = '';
+            document.getElementById('main-app').classList.add('hidden');
+            document.getElementById('login-page').classList.remove('hidden');
+        }
+
+        if (token) {
+            document.getElementById('login-page').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            init();
+        }
+
+        // ========== 网络请求封装 ==========
+        async function request(url, options = {}) {
+            const headers = {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`,
+                ...options.headers
+            };
+            
+            const res = await fetch(`${API_BASE_URL}${url}`, {
+                ...options,
+                headers
+            });
+            
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message);
+            return data;
+        }
+
+        // ========== 初始化 ==========
+        async function init() {
+            await loadBasicParams();
+            await loadInputData();
+            await loadHistory();
+            renderBasicTargets();
+            renderInputTable();
+            renderHistory();
+        }
+
+        // ========== 标签页切换 ==========
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('tab-active');
+                b.classList.add('text-gray-600', 'hover:bg-gray-100');
+            });
+            document.getElementById(`panel-${tab}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            activeBtn.classList.add('tab-active');
+            activeBtn.classList.remove('text-gray-600', 'hover:bg-gray-100');
+        }
+
+        // ========== 基础参数相关 ==========
+        async function loadBasicParams() {
+            try {
+                const data = await request('/basic-params');
+                basicParams = {
+                    monthly: data.data.monthly || 50000,
+                    period: data.data.period || 36,
+                    maxRemain: data.data.maxRemain || 50000,
+                    coreThreshold: data.data.coreThreshold || 90,
+                    qualifyThreshold: data.data.qualifyThreshold || 80
+                };
+                targets = data.data.targets || defaultTargets;
+                
+                document.getElementById('basic-monthly').value = basicParams.monthly;
+                document.getElementById('basic-period').value = basicParams.period;
+                document.getElementById('basic-max-remain').value = basicParams.maxRemain;
+                document.getElementById('basic-core-threshold').value = basicParams.coreThreshold;
+                document.getElementById('basic-qualify-threshold').value = basicParams.qualifyThreshold;
+            } catch (err) {
+                alert('加载基础参数失败：' + err.message);
+                resetBasicParams();
+            }
+        }
+
+        async function saveBasicParams() {
+            basicParams = {
+                monthly: parseFloat(document.getElementById('basic-monthly').value) || 50000,
+                period: parseInt(document.getElementById('basic-period').value) || 36,
+                maxRemain: parseFloat(document.getElementById('basic-max-remain').value) || 50000,
+                coreThreshold: parseFloat(document.getElementById('basic-core-threshold').value) || 90,
+                qualifyThreshold: parseFloat(document.getElementById('basic-qualify-threshold').value) || 80
+            };
+            
+            targets = [];
+            document.querySelectorAll('#basic-targets-body tr').forEach(tr => {
+                const tds = tr.querySelectorAll('td');
+                targets.push({
+                    category: tds[0].textContent,
+                    name: tds[1].textContent,
+                    code: tds[2].textContent,
+                    totalFund: parseFloat(tds[3].textContent) || 0,
+                    targetDiv: parseFloat(tds[4].textContent) || 0
+                });
+            });
+
+            try {
+                await request('/basic-params', {
+                    method: 'POST',
+                    body: JSON.stringify({ ...basicParams, targets })
+                });
+                alert('基础参数已保存！');
+                renderInputTable();
+            } catch (err) {
+                alert('保存基础参数失败：' + err.message);
+            }
+        }
+
+        async function resetBasicParams() {
+            basicParams = {
+                monthly: 50000,
+                period: 36,
+                maxRemain: 50000,
+                coreThreshold: 90,
+                qualifyThreshold: 80
+            };
+            targets = JSON.parse(JSON.stringify(defaultTargets));
+
+            try {
+                await request('/basic-params', {
+                    method: 'POST',
+                    body: JSON.stringify({ ...basicParams, targets })
+                });
+                loadBasicParams();
+                renderBasicTargets();
+                renderInputTable();
+                alert('已重置为默认参数！');
+            } catch (err) {
+                alert('重置参数失败：' + err.message);
+            }
+        }
+
+        function renderBasicTargets() {
+            const tbody = document.getElementById('basic-targets-body');
+            tbody.innerHTML = targets.map(t => `
+                <tr>
+                    <td class="border border-gray-300 px-2 py-1">${t.category}</td>
+                    <td class="border border-gray-300 px-2 py-1">${t.name}</td>
+                    <td class="border border-gray-300 px-2 py-1">${t.code}</td>
+                    <td class="border border-gray-300 px-2 py-1" contenteditable="true">${t.totalFund}</td>
+                    <td class="border border-gray-300 px-2 py-1" contenteditable="true">${t.targetDiv}</td>
+                </tr>
+            `).join('');
+        }
+
+        // ========== 当月录入相关 ==========
+        async function loadInputData() {
+            try {
+                const data = await request('/input-data');
+                inputData = data.data.inputData || [];
+                lastRemain = data.data.lastRemain || 0;
+                executedMonths = data.data.executedMonths || 0;
+                
+                document.getElementById('input-last-remain').value = lastRemain;
+                document.getElementById('input-executed-months').value = executedMonths;
+            } catch (err) {
+                alert('加载录入数据失败：' + err.message);
+                inputData = targets.map(t => ({ name: t.name, div: 0, pe: 0, pb: 0, invested: 0 }));
+                lastRemain = 0;
+                executedMonths = 0;
+            }
+        }
+
+        async function saveInputData() {
+            lastRemain = parseFloat(document.getElementById('input-last-remain').value) || 0;
+            executedMonths = parseInt(document.getElementById('input-executed-months').value) || 0;
+            
+            inputData = [];
+            document.querySelectorAll('#input-body tr').forEach(tr => {
+                const tds = tr.querySelectorAll('td');
+                inputData.push({
+                    name: tds[1].textContent,
+                    div: parseFloat(tds[3].querySelector('input').value) || 0,
+                    pe: parseFloat(tds[4].querySelector('input').value) || 0,
+                    pb: parseFloat(tds[5].querySelector('input').value) || 0,
+                    invested: parseFloat(tds[6].querySelector('input').value) || 0
+                });
+            });
+
+            try {
+                await request('/input-data', {
+                    method: 'POST',
+                    body: JSON.stringify({ lastRemain, executedMonths, inputData })
+                });
+                alert('录入数据已保存！');
+            } catch (err) {
+                alert('保存录入数据失败：' + err.message);
+            }
+        }
+
+        function renderInputTable() {
+            const tbody = document.getElementById('input-body');
+            tbody.innerHTML = targets.map((t, i) => {
+                const d = inputData.find(x => x.name === t.name) || { div: 0, pe: 0, pb: 0, invested: 0 };
+                return `
+                    <tr>
+                        <td class="border border-gray-300 px-2 py-1">${t.category}</td>
+                        <td class="border border-gray-300 px-2 py-1">${t.name}</td>
+                        <td class="border border-gray-300 px-2 py-1">${t.code}</td>
+                        <td class="border border-gray-300 px-1 py-1 input-highlight"><input type="number" step="0.01" value="${d.div}" class="w-full border-0 px-1 py-1"></td>
+                        <td class="border border-gray-300 px-1 py-1 input-highlight"><input type="number" step="0.01" value="${d.pe}" class="w-full border-0 px-1 py-1"></td>
+                        <td class="border border-gray-300 px-1 py-1 input-highlight"><input type="number" step="0.01" value="${d.pb}" class="w-full border-0 px-1 py-1"></td>
+                        <td class="border border-gray-300 px-1 py-1 input-highlight"><input type="number" value="${d.invested}" class="w-full border-0 px-1 py-1"></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ========== 核心计算逻辑 ==========
+        function calculateResult() {
+            saveInputData().then(() => {
+                const monthly = basicParams.monthly;
+                const period = basicParams.period;
+                const maxRemain = basicParams.maxRemain;
+                const coreThres = basicParams.coreThreshold;
+                const qualifyThres = basicParams.qualifyThreshold;
+
+                const totalInvest = monthly + lastRemain;
+                const results = targets.map(t => {
+                    const d = inputData.find(x => x.name === t.name) || { div: 0, pe: 0, pb: 0, invested: 0 };
+                    const thres = categoryThresholds[t.category];
+                    const weights = categoryWeights[t.category];
+                    const totalFundYuan = t.totalFund * 10000;
+
+                    const divRate = d.div / 100;
+                    const pePct = d.pe / 100;
+                    const pbPct = d.pb / 100;
+                    const targetDivRate = t.targetDiv / 100;
+
+                    const divPass = divRate >= targetDivRate * thres.divTolerance;
+                    const pePass = d.pe <= thres.peMax;
+                    const pbPass = d.pb <= thres.pbMax;
+                    const hardPass = divPass && pePass && pbPass;
+
+                    let divScore = 0, peScore = 0, pbScore = 0, posScore = 0, totalScore = 0;
+                    if (hardPass) {
+                        divScore = Math.min(divRate / targetDivRate, 1.2) * 100;
+                        peScore = Math.max(Math.min((1 - pePct) * 120, 120), 0);
+                        pbScore = Math.max(Math.min((1 - pbPct) * 120, 120), 0);
+                        posScore = (1 - d.invested / totalFundYuan) * 100;
+                        totalScore = divScore * weights.div + peScore * weights.pe + pbScore * weights.pb + posScore * weights.pos;
+                    }
+
+                    const remainingMonths = period - executedMonths;
+
+                    return {
+                        ...t,
+                        totalFundYuan,
+                        input: d,
+                        hardPass,
+                        divScore, peScore, pbScore, posScore, totalScore,
+                        qualifyPass: totalScore >= qualifyThres,
+                        isCore: totalScore >= coreThres,
+                        rank: 999,
+                        categoryRank: 999,
+                        keepInCategory: false,
+                        inFinalPool: false,
+                        finalRank: null,
+                        reason: '',
+                        remainingPosition: totalFundYuan - d.invested,
+                        remainingMonths,
+                        maxBuy: 0,
+                        拟Buy: 0,
+                        actualBuy: 0,
+                        excess: 0
+                    };
+                });
+
+                const qualified = results.filter(r => r.qualifyPass);
+                qualified.forEach(r => {
+                    r.rank = qualified.filter(x => x.totalScore > r.totalScore).length + 1;
+                });
+
+                results.forEach(r => {
+                    if (r.qualifyPass) {
+                        const sameCat = qualified.filter(x => x.category === r.category);
+                        r.categoryRank = sameCat.filter(x => x.totalScore > r.totalScore).length + 1;
+                        r.keepInCategory = r.categoryRank === 1;
+                    }
+                });
+
+                let finalPool = [];
+                const keepQualified = qualified.filter(r => r.keepInCategory);
+                const coreCandidates = keepQualified.filter(r => r.isCore).sort((a, b) => b.totalScore - a.totalScore);
+                
+                if (coreCandidates.length >= 2) {
+                    finalPool = coreCandidates.slice(0, 2);
+                    finalPool.forEach((r, i) => {
+                        r.inFinalPool = true;
+                        r.finalRank = i + 1;
+                        r.reason = '核心合格-得分前2';
+                    });
+                } else {
+                    finalPool = [...coreCandidates];
+                    finalPool.forEach((r, i) => {
+                        r.inFinalPool = true;
